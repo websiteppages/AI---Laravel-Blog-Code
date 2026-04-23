@@ -1,0 +1,29 @@
+* __construct
+
+     * 👉 Constructor = classக்கு தேவையான பொருட்களை ஆரம்பத்திலேயே கொடுக்குற இடம்
+
+     * 👉 Class object create ஆகும் போது automatic-ஆ run ஆகும் function
+
+     * Post மற்றும் Category objects constructor மூலம் inject ஆகுது - Where
+        (Service Container வேலை செய்யும்)
+
+     * Laravel (service container) தானாக இதை create பண்ணி கொடுக்கிறது
+
+     * 👉 Class-க்கு தேவையான dependencies-ஐ outside-லிருந்து கொடுக்கலாம்
+
+     Laravel Service Container (IoC Container)
+
+    ─────────────────────────────────────────────────────────────
+     inject - ஒரு class-க்கு தேவையான object-ஐ வெளியிலிருந்து கொடுப்பது தான்
+    ─────────────────────────────────────────────────────────────
+protected keyword ஏன்?
+
+     *class உள்ளேயும்
+
+     *child class-லயும் access செய்யலாம்
+
+     *வெளியிலிருந்து access செய்ய முடியாது ❌ - (data பாதுகாப்பு)
+
+     *👉 public போட்டா அது எங்கிருந்தும் access செய்யலாம் — இது safe இல்லை
+
+     ─────────────────────────────────────────────────────────────

@@ -1,0 +1,17 @@
+# 1. Fresh migrate + seed
+---------------------------
+    php artisan migrate:fresh --seed
+
+# 2. Cache clear
+------------------
+    php artisan config:clear
+    php artisan cache:clear
+    php artisan route:clear
+
+# 3. Verify routes
+---------------------
+    php artisan route:list --path=admin
+
+# 4. Verify permissions
+-------------------------
+    php artisan tinker

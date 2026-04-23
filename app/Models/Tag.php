@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Models;
+
+use App\Traits\HasSlug;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+
+class Tag extends Model
+{
+    use HasFactory, HasSlug;
+
+    protected $fillable = [
+        'name',
+        'slug',
+        'color',
+    ];
+
+    public function slugSource(): string
+    {
+        return 'name';
+    }
+
+    // ✅ withTimestamps() இல்லை
+    public function posts(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Post::class,
+            'post_tag',
+            'tag_id',
+            'post_id'
+        );
+    }
+
+    public function getColorStyleAttribute(): string
+    {
+        return $this->color ?? '#6b7c6e';
+    }
+}

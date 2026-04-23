@@ -1,0 +1,117 @@
+Step 1 — Permissions List (Comprehensive)
+------------------------------------------
+    app/Enums/Permission.php
+─────────────────────────────────────────────────────────────
+Step 2 — RolesAndPermissionsSeeder (Dynamic)
+---------------------------------------------
+    database/seeders/RolesAndPermissionsSeeder.php
+─────────────────────────────────────────────────────────────
+Step 3 — routes/web.php (Permission-based)
+--------------------------------------------
+    routes/web.php
+─────────────────────────────────────────────────────────────
+Step 4 — RoleController (Dynamic Role CRUD)
+--------------------------------------------
+    app/Http/Controllers/Backend/RoleController.php
+─────────────────────────────────────────────────────────────
+Step 5 — Role Management Views
+--------------------------------
+    resources/views/admin/roles/index.blade.php
+    resources/views/admin/roles/create.blade.php
+─────────────────────────────────────────────────────────────
+app/Policies/PostPolicy.php
+app/Policies/CategoryPolicy.php
+app/Policies/UserPolicy.php
+app/Policies/RolePolicy.php
+─────────────────────────────────────────────────────────────
+AppServiceProvider — RolePolicy register
+    app/Providers/AppServiceProvider.php
+─────────────────────────────────────────────────────────────
+ஏன் Permission.php Enum? ஏன் Policies இல்லை?
+----------------------------------------------------
+// ❌ String hard-code — எங்கும் இப்படி எழுதினால்
+$user->hasPermissionTo('create posts');
+$user->hasPermissionTo('craete posts'); // Typo! Bug!
+$user->hasPermissionTo('Create Posts'); // Case mismatch! Bug!
+
+// ✅ Enum use செய்தால்
+$user->hasPermissionTo(Permission::CreatePosts->value);
+// IDE auto-complete → typo impossible
+// Rename செய்தால் எல்லா இடத்திலும் automatically update
+
+Permission.php Enum — ஏன் தேவை?
+------------------------------------
+காரணம் 1 — Typo Prevention
+-------------------------------
+<?php
+// app/Enums/Permission.php இல்லாமல்:
+
+// File 1 — PostPolicy.php
+$user->hasPermissionTo('create posts');
+
+// File 2 — PostController.php
+$user->hasPermissionTo('create post'); // ← Typo! 's' missing
+
+// File 3 — blade.php
+@can('Create Posts') // ← Case wrong!
+
+// மூன்றும் different string → bug கண்டுபிடிக்க மிகவும் கஷ்டம்
+
+
+// ✅ Enum இருந்தால்:
+// எங்கும் Permission::CreatePosts->value மட்டும்
+// Typo → PHP compile time error → immediately catch ஆகும்
+─────────────────────────────────────────────────────────────
+காரணம் 2 — Single Source of Truth
+---------------------------------------
+    <?php
+
+    namespace App\Enums;
+
+    enum Permission: string
+    {
+        case CreatePosts = 'create posts';
+        //    ↑                ↑
+        //    PHP constant    DB-ல் store ஆகும் string
+        //    IDE support     Spatie use செய்யும்
+    }
+
+// ── ஒரே இடத்தில் define ──────────────────────────────────
+    // Seeder-ல்:
+    Permission::CreatePosts->value  // → 'create posts'
+
+    // Policy-ல்:
+    Permission::CreatePosts->value  // → 'create posts'
+
+    // Controller-ல்:
+    Permission::CreatePosts->value  // → 'create posts'
+
+    // Blade-ல்:
+    @can(App\Enums\Permission::CreatePosts->value)
+
+    // எல்லாம் same string → guaranteed!
+─────────────────────────────────────────────────────────────
+காரணம் 3 — Rename எளிதாகும்
+----------------------------------
+    // 'create posts' → 'posts.create' என்று மாற்ற வேண்டும்
+
+    // ❌ Enum இல்லாமல்:
+    // 50 files-ல் Find & Replace → ஒரு இடம் miss ஆனால் bug
+
+    // ✅ Enum இருந்தால்:
+    // Permission.php-ல் ஒரே இடத்தில் மாற்றினால் போதும்
+    case CreatePosts = 'posts.create'; // ← இங்கே மட்டும் மாற்று
+    // எல்லா இடத்திலும் Permission::CreatePosts->value use ஆகிறது
+    // Automatically புதிய value கிடைக்கும்
+─────────────────────────────────────────────────────────────
+காரணம் 4 — IDE Autocomplete + Type Safety
+----------------------------------------------
+    // IDE-ல் Permission:: என்று type செய்தால்
+    // எல்லா permissions list ஆகும்
+    // Wrong permission பயன்படுத்தினால் IDE warning தரும்
+
+    $user->hasPermissionTo(Permission::CreatePosts->value);
+    //                                ↑
+    //                     IDE suggests all cases
+    //                     Ctrl+Click → definition-க்கு jump
+─────────────────────────────────────────────────────────────

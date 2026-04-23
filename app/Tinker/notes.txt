@@ -1,0 +1,47 @@
+*  php artisan tinker
+    ─────────────────────────────────────────────────────────────
+    >>> format_number(12450)
+    => "12.4k"
+
+    >>> format_number(1200000)
+    => "1.2M"
+
+    >>> time_ago(now()->subHours(3))
+    => "3 hours ago"
+
+    >>> time_ago(null)
+    => "Not published"
+
+    >>> reading_time("<p>Hello world this is a test</p>")
+    => "1 min read"
+
+    >>> excerpt("<h1>Title</h1><p>Long content here...</p>", 20)
+    => "Title Long content h..."
+
+    >>> initials("Sarah Chen")
+    => "SC"
+
+    >>> active_route('home')
+    => "" // current route 'home' அல்ல என்றால்
+
+
+    ─────────────────────────────────────────────────────────────
+    # Single user
+    ------------------
+    >>> User::factory()->create()
+
+    # 10 posts with tags
+    -----------------------
+    >>> Post::factory(10)->published()->create()->each(
+        fn($p) => $p->tags()->attach(Tag::inRandomOrder()->limit(3)->pluck('id')) )
+
+    # Featured post for specific user
+    ------------------------------------
+    >>> $user = User::find(1)
+    >>> Post::factory()->featured()->forUser($user)->create()
+
+    # Check counts
+    --------------------
+    >>> User::count()
+    >>> Post::where('status','published')->count()
+    >>> Post::where('is_featured', true)->count()

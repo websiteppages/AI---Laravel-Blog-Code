@@ -1,0 +1,26 @@
+php artisan tinker
+---------------------------------------
+
+# Admin user permissions check
+---------------------------------------
+    >>> $user = \App\Models\User::where('email','admin@inkwell.app')->first()
+    >>> $user->getRoleNames()
+        // => ["admin"]
+
+    >>> $user->hasPermissionTo('post.create')
+        // => true
+
+    >>> $user->hasPermissionTo('dashboard.view')
+        // => true
+
+# Author user check
+--------------------
+    >>> $author = \App\Models\User::where('email','marcus@inkwell.app')->first()
+    >>> $author->getRoleNames()
+        // => ["author"]
+
+    >>> $author->hasPermissionTo('post.publish')
+        // => false
+
+    >>> $author->hasPermissionTo('user.delete')
+        // => false

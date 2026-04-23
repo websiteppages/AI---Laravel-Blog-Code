@@ -1,0 +1,21 @@
+php artisan tinker
+─────────────────────────────────────────────────────────────
+    # Single user
+    ------------------
+    >>> User::factory()->create()
+
+    # 10 posts with tags
+    -----------------------
+    >>> Post::factory(10)->published()->create()->each(
+        fn($p) => $p->tags()->attach(Tag::inRandomOrder()->limit(3)->pluck('id')) )
+
+    # Featured post for specific user
+    ------------------------------------
+    >>> $user = User::find(1)
+    >>> Post::factory()->featured()->forUser($user)->create()
+
+    # Check counts
+    --------------------
+    >>> User::count()
+    >>> Post::where('status','published')->count()
+    >>> Post::where('is_featured', true)->count()
