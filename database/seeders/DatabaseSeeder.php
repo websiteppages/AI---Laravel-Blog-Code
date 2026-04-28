@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             TagSeeder::class,                 // 4. Tags
             PostSeeder::class,                // 5. Posts + post_tag pivot
             CommentSeeder::class,             // 6. Comments
+            SettingsSeeder::class,
         ]);
 
         $this->command->info('');

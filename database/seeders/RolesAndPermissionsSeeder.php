@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\Permission as Perm;
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
@@ -13,29 +14,32 @@ class RolesAndPermissionsSeeder extends Seeder
 {
     public function run(): void
     {
-        // Cache clear
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        // ── Step 1: எல்லா permissions create ─────────────────
+        // ── Create all permissions from Enum ──────────────────
         foreach (Perm::values() as $permission) {
-            Permission::firstOrCreate(['name' => $permission]);
+            Permission::firstOrCreate([
+                'name'       => $permission,
+                'guard_name' => 'web',
+            ]);
         }
 
-        // ── Step 2: Roles + permissions define ────────────────
-        // Role-specific permissions array
-        $rolePermissions = [
+        $this->command->info('✓ ' . count(Perm::values()) . ' permissions created');
 
-            // Owner — எல்லாவற்றையும் (admin-ஐ விட அதிகம்)
-            'owner' => Perm::values(), // All permissions
+        // ── Role → Permission mapping ──────────────────────────
+        $map = [
 
-            // Admin — எல்லாம் (role manage தவிர)
-            'admin' => [
+            UserRole::Owner->value => Perm::values(), // All permissions
+
+            UserRole::Admin->value => [
                 Perm::AccessDashboard->value,
                 Perm::ViewAnalytics->value,
                 Perm::ViewPosts->value,
                 Perm::CreatePosts->value,
                 Perm::EditPosts->value,
+                Perm::EditAnyPost->value,
                 Perm::DeletePosts->value,
+                Perm::DeleteAnyPost->value,
                 Perm::PublishPosts->value,
                 Perm::FeaturePosts->value,
                 Perm::ViewCategories->value,
@@ -60,13 +64,13 @@ class RolesAndPermissionsSeeder extends Seeder
                 Perm::ExportReports->value,
             ],
 
-            // Developer — technical access
-            'developer' => [
+            UserRole::Developer->value => [
                 Perm::AccessDashboard->value,
                 Perm::ViewAnalytics->value,
                 Perm::ViewPosts->value,
                 Perm::CreatePosts->value,
                 Perm::EditPosts->value,
+                Perm::EditAnyPost->value,
                 Perm::DeletePosts->value,
                 Perm::PublishPosts->value,
                 Perm::ViewCategories->value,
@@ -80,14 +84,15 @@ class RolesAndPermissionsSeeder extends Seeder
                 Perm::UploadMedia->value,
             ],
 
-            // Editor
-            'editor' => [
+            UserRole::Editor->value => [
                 Perm::AccessDashboard->value,
                 Perm::ViewPosts->value,
                 Perm::CreatePosts->value,
                 Perm::EditPosts->value,
+                Perm::EditAnyPost->value,   // Can edit others' posts
                 Perm::DeletePosts->value,
                 Perm::PublishPosts->value,
+                Perm::FeaturePosts->value,
                 Perm::ViewCategories->value,
                 Perm::CreateCategories->value,
                 Perm::EditCategories->value,
@@ -96,21 +101,21 @@ class RolesAndPermissionsSeeder extends Seeder
                 Perm::ViewComments->value,
                 Perm::ApproveComments->value,
                 Perm::UploadMedia->value,
+                Perm::ViewReports->value,
             ],
 
-            // Author
-            'author' => [
+            UserRole::Author->value => [
                 Perm::AccessDashboard->value,
                 Perm::ViewPosts->value,
                 Perm::CreatePosts->value,
-                Perm::EditPosts->value,
+                Perm::EditPosts->value,     // Own posts only
+                Perm::DeletePosts->value,   // Own posts only
                 Perm::ViewCategories->value,
                 Perm::ViewTags->value,
                 Perm::UploadMedia->value,
             ],
 
-            // Moderator
-            'moderator' => [
+            UserRole::Moderator->value => [
                 Perm::AccessDashboard->value,
                 Perm::ViewPosts->value,
                 Perm::ViewComments->value,
@@ -118,43 +123,46 @@ class RolesAndPermissionsSeeder extends Seeder
                 Perm::DeleteComments->value,
             ],
 
-            // Reader
-            'reader' => [
+            UserRole::Reader->value => [
                 Perm::ViewPosts->value,
             ],
         ];
 
-        // ── Step 3: Roles create + permissions assign ─────────
-        foreach ($rolePermissions as $roleName => $perms) {
-            $role = Role::firstOrCreate(['name' => $roleName]);
+        foreach ($map as $roleName => $perms) {
+            $role = Role::firstOrCreate([
+                'name'       => $roleName,
+                'guard_name' => 'web',
+            ]);
             $role->syncPermissions($perms);
-
-            $this->command->line(
-                "  ✓ {$roleName} — " . count($perms) . " permissions"
-            );
+            $this->command->info("  ✓ {$roleName}: " . count($perms) . ' permissions');
         }
 
-        // ── Step 4: Known users-க்கு roles assign ─────────────
-        $userRoles = [
-            'admin@inkwell.app'  => 'owner',
-            'sarah@inkwell.app'  => 'editor',
-            'marcus@inkwell.app' => 'author',
-            'priya@inkwell.app'  => 'author',
+        // ── Assign roles to known users ────────────────────────
+        $assignments = [
+            'admin@inkwell.app'  => UserRole::Owner->value,
+            'sarah@inkwell.app'  => UserRole::Editor->value,
+            'marcus@inkwell.app' => UserRole::Author->value,
+            'priya@inkwell.app'  => UserRole::Author->value,
+            'raj@inkwell.app'    => UserRole::Author->value,
+            'ama@inkwell.app'    => UserRole::Editor->value,
+            'leo@inkwell.app'    => UserRole::Author->value,
         ];
 
-        foreach ($userRoles as $email => $role) {
+        foreach ($assignments as $email => $role) {
             $user = User::where('email', $email)->first();
             if ($user) {
                 $user->syncRoles([$role]);
-                $this->command->line("  ✓ {$email} → {$role}");
+                $this->command->line("  → {$email} : {$role}");
             }
         }
 
-        // Remaining users → reader
+        // Remaining → reader
         User::whereDoesntHave('roles')
             ->get()
-            ->each(fn($u) => $u->assignRole('reader'));
+            ->each(fn($u) => $u->assignRole(UserRole::Reader->value));
 
-        $this->command->info('✅ Roles & Permissions seeded successfully!');
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        $this->command->info('✅ Roles & permissions seeded!');
     }
 }

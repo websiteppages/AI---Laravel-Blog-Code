@@ -1,110 +1,73 @@
 <?php
 
-use Carbon\Carbon;
-use Illuminate\Support\Facades\Storage;
-
-// ─────────────────────────────────────────────────────────────
-// format_number()
-// 12450 → "12.4k" | 1200000 → "1.2M"
-// Usage: format_number($post->views_count)
-// ─────────────────────────────────────────────────────────────
 if (!function_exists('format_number')) {
-    function format_number(int|float $number): string
+    function format_number(int|float $n): string
     {
-        return match (true) {
-            $number >= 1_000_000 => round($number / 1_000_000, 1) . 'M',
-            $number >= 1_000     => round($number / 1_000, 1) . 'k',
-            default              => (string) $number,
-        };
+        if ($n >= 1_000_000) return round($n / 1_000_000, 1) . 'M';
+        if ($n >= 1_000)     return round($n / 1_000, 1) . 'k';
+        return (string) $n;
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-// time_ago()
-// Carbon|string → "3 hours ago" | "2 days ago"
-// Usage: time_ago($post->published_at)
-// ─────────────────────────────────────────────────────────────
 if (!function_exists('time_ago')) {
-    function time_ago(Carbon|string|null $date): string
+    function time_ago(\Carbon\Carbon|string $date): string
     {
-        if (is_null($date)) {
-            return 'Not published';
-        }
-
-        return Carbon::parse($date)->diffForHumans();
+        $carbon = $date instanceof \Carbon\Carbon
+            ? $date
+            : \Carbon\Carbon::parse($date);
+        return $carbon->diffForHumans();
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-// reading_time()
-// HTML content → "8 min read"
-// Usage: reading_time($post->content)
-// ─────────────────────────────────────────────────────────────
 if (!function_exists('reading_time')) {
-    function reading_time(string $content, int $wordsPerMinute = 200): string
+    function reading_time(string $content, int $wpm = 200): int
     {
-        $wordCount = str_word_count(strip_tags($content));
-        $minutes   = (int) max(1, ceil($wordCount / $wordsPerMinute));
-
-        return "{$minutes} min read";
+        $words = str_word_count(strip_tags($content));
+        return max(1, (int) ceil($words / $wpm));
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-// excerpt()
-// HTML → plain text, truncated
-// Usage: excerpt($post->content, 160)
-// ─────────────────────────────────────────────────────────────
 if (!function_exists('excerpt')) {
-    function excerpt(string $html, int $length = 160): string
+    function excerpt(?string $content, int $length = 160): string
     {
-        return \Illuminate\Support\Str::limit(
-            strip_tags($html),
-            $length
-        );
+        if (!$content) return '';
+        $text = strip_tags($content);
+        return strlen($text) <= $length
+            ? $text
+            : rtrim(substr($text, 0, $length), ' .,') . '…';
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-// storage_url()
-// stored path → public URL
-// Usage: storage_url($post->cover_image)
-// ─────────────────────────────────────────────────────────────
 if (!function_exists('storage_url')) {
-    function storage_url(?string $path, string $fallback = ''): string
+    function storage_url(?string $path): ?string
     {
-        if (!$path) {
-            return $fallback;
-        }
-
-        return Storage::disk('public')->url($path);
+        return $path
+            ? \Illuminate\Support\Facades\Storage::disk('public')->url($path)
+            : null;
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-// initials()
-// "Sarah Chen" → "SC"
-// Usage: initials($user->name)
-// ─────────────────────────────────────────────────────────────
 if (!function_exists('initials')) {
-    function initials(string $name, int $limit = 2): string
+    function initials(string $name): string
     {
         return collect(explode(' ', trim($name)))
             ->filter()
-            ->take($limit)
-            ->map(fn($part) => strtoupper($part[0]))
+            ->take(2)
+            ->map(fn($p) => strtoupper($p[0]))
             ->implode('');
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-// active_route()
-// Current route match → CSS class return
-// Usage: active_route('home', 'active')
-// ─────────────────────────────────────────────────────────────
 if (!function_exists('active_route')) {
-    function active_route(string|array $routes, string $class = 'active'): string
+    function active_route(string $pattern): bool
     {
-        return request()->routeIs($routes) ? $class : '';
+        return request()->routeIs($pattern);
+    }
+}
+
+if (!function_exists('setting')) {
+    function setting(string $key, mixed $default = null): mixed
+    {
+        return \App\Models\Setting::get($key, $default);
     }
 }

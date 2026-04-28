@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use App\Traits\UploadTrait;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,17 +16,10 @@ class User extends Authenticatable
     use HasFactory, Notifiable, UploadTrait, HasRoles;
 
     protected $fillable = [
-        'name',
-        'email',
-        'password',
-        'bio',
-        'avatar',
+        'name', 'email', 'password', 'bio', 'avatar',
     ];
 
-    protected $hidden = [
-        'password',
-        'remember_token',
-    ];
+    protected $hidden = ['password', 'remember_token'];
 
     protected function casts(): array
     {
@@ -54,22 +48,14 @@ class User extends Authenticatable
         return $this->hasMany(Comment::class);
     }
 
-    // Post likes by user
     public function postLikes(): HasMany
     {
         return $this->hasMany(PostLike::class);
     }
 
-    // Bookmarked posts by user
     public function bookmarks(): HasMany
     {
         return $this->hasMany(Bookmark::class);
-    }
-
-    // Comment reactions by user
-    public function commentReactions(): HasMany
-    {
-        return $this->hasMany(CommentLike::class);
     }
 
     // ── Accessors ──────────────────────────────────────────
@@ -80,7 +66,7 @@ class User extends Authenticatable
             ? Storage::disk('public')->url($this->avatar)
             : 'https://ui-avatars.com/api/?name='
               . urlencode($this->name)
-              . '&background=c9883a&color=fff';
+              . '&background=c9883a&color=fff&bold=true';
     }
 
     public function getInitialsAttribute(): string
@@ -88,55 +74,85 @@ class User extends Authenticatable
         return collect(explode(' ', trim($this->name)))
             ->filter()
             ->take(2)
-            ->map(fn($part) => strtoupper($part[0]))
+            ->map(fn($p) => strtoupper($p[0]))
             ->implode('');
     }
 
-    // ── Spatie Role Helpers ─────────────────────────────────
+    public function getRoleLabelAttribute(): string
+    {
+        $role = $this->getRoleNames()->first();
+        return UserRole::tryFrom($role)?->label() ?? ucfirst($role ?? 'Reader');
+    }
+
+    // ── Role helpers ───────────────────────────────────────
+
+    public function isOwner(): bool
+    {
+        return $this->hasRole(UserRole::Owner->value);
+    }
 
     public function isAdmin(): bool
     {
-        return $this->hasRole('admin');
+        return $this->hasAnyRole([UserRole::Owner->value, UserRole::Admin->value]);
     }
 
     public function isEditor(): bool
     {
-        return $this->hasRole('editor');
+        return $this->hasRole(UserRole::Editor->value);
     }
 
     public function isAuthor(): bool
     {
-        return $this->hasRole('author');
+        return $this->hasRole(UserRole::Author->value);
     }
 
     public function canManagePosts(): bool
     {
-        return $this->hasAnyRole(['owner','admin', 'editor', 'author']);
+        return $this->hasAnyPermission([
+            'view posts', 'create posts', 'edit posts',
+        ]);
     }
 
-    public function canPublish(): bool
+    public function canManageAnyPost(): bool
     {
-        return $this->hasAnyRole(['owner','admin', 'editor']);
+        return $this->hasPermissionTo('edit any post');
     }
 
-    public function canManageUsers(): bool
+    public function canAccessDashboard(): bool
     {
-        return $this->hasAnyRole(['owner','admin']);
+        return $this->hasPermissionTo('access dashboard');
     }
 
-    // ── Helpers ────────────────────────────────────────────
+    // ── Post ownership helpers ─────────────────────────────
+
+    public function ownsPost(Post $post): bool
+    {
+        return $this->id === $post->user_id;
+    }
+
+    public function canEditPost(Post $post): bool
+    {
+        return $this->ownsPost($post)
+            ? $this->hasPermissionTo('edit posts')
+            : $this->hasPermissionTo('edit any post');
+    }
+
+    public function canDeletePost(Post $post): bool
+    {
+        return $this->ownsPost($post)
+            ? $this->hasPermissionTo('delete posts')
+            : $this->hasPermissionTo('delete any post');
+    }
+
+    // ── Stat helpers ───────────────────────────────────────
 
     public function hasLikedPost(int $postId): bool
     {
-        return $this->postLikes()
-                    ->where('post_id', $postId)
-                    ->exists();
+        return $this->postLikes()->where('post_id', $postId)->exists();
     }
 
     public function hasBookmarked(int $postId): bool
     {
-        return $this->bookmarks()
-                    ->where('post_id', $postId)
-                    ->exists();
+        return $this->bookmarks()->where('post_id', $postId)->exists();
     }
 }

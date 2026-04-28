@@ -2,48 +2,45 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\JsonResponse;
+use App\Services\Frontend\NotificationService;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
+    public function __construct(
+        protected NotificationService $notificationService
+    ) {}
+
     public function index(Request $request)
     {
-        $notifications = $request->user()
-            ->notifications()
-            ->latest()
-            ->paginate(15);
+        $userId        = auth()->id();
+        $notifications = $this->notificationService->getPaginated(
+            $userId,
+            $request->only(['type'])
+        );
+        $unreadCount   = $this->notificationService->getUnreadCount($userId);
 
-        $unreadCount = $request->user()
-            ->unreadNotifications()
-            ->count();
-
-        return view('notifications.index',
-            compact('notifications', 'unreadCount'));
+        return view('notifications.index', compact(
+            'notifications',
+            'unreadCount'
+        ));
     }
 
-    public function markAsRead(Request $request, string $id): JsonResponse
+    public function markAsRead(Request $request, string $id)
     {
-        $notification = $request->user()
-            ->notifications()
-            ->find($id);
-
-        if ($notification) {
-            $notification->markAsRead();
-        }
+        $this->notificationService->markAsRead(auth()->id(), $id);
 
         return response()->json(['success' => true]);
     }
 
-    public function markAllAsRead(Request $request): JsonResponse
+    public function markAllAsRead(Request $request)
     {
-        $request->user()->unreadNotifications()->update([
-            'read_at' => now(),
-        ]);
+        $count = $this->notificationService->markAllAsRead(auth()->id());
 
         return response()->json([
             'success' => true,
             'message' => 'All notifications marked as read.',
+            'count'   => $count,
         ]);
     }
 }

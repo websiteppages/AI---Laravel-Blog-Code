@@ -200,4 +200,25 @@ class Post extends Model
         $wordCount = str_word_count(strip_tags($this->content ?? ''));
         return (int) max(1, ceil($wordCount / 200));
     }
+
+    // Inside Post model — relations section
+
+    public function reports(): HasMany
+    {
+        return $this->hasMany(PostReport::class);
+    }
+
+    public function pendingReports(): HasMany
+    {
+        return $this->hasMany(PostReport::class)
+                    ->where('status', 'pending');
+    }
+
+    public function isReportedBy(?int $userId): bool
+    {
+        if (!$userId) return false;
+        return $this->reports()
+                    ->where('user_id', $userId)
+                    ->exists();
+    }
 }

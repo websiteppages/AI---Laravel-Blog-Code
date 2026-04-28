@@ -8,35 +8,29 @@ use App\Models\User;
 
 class PostPolicy
 {
-    /**
-     * Owner role → எல்லாவற்றையும் செய்யலாம்
-     * before() → true return செய்தால் மற்ற methods skip
-     */
+    // Owner → bypass everything
     public function before(User $user, string $ability): ?bool
     {
-        // Enum use — string இல்லை
-        if ($user->hasRole('owner')) {
-            return true;
-        }
+        if ($user->hasRole('owner')) return true;
         return null;
     }
 
     public function viewAny(User $user): bool
     {
-        // ✅ Enum → string typo impossible
-        return $user->hasPermissionTo(Permission::ViewPosts->value);
+        return $user->hasAnyPermission([
+            Permission::ViewPosts->value,
+            Permission::CreatePosts->value,
+            Permission::EditPosts->value,
+        ]);
     }
 
     public function view(User $user, Post $post): bool
     {
-        // Published → everyone see செய்யலாம்
-        // Draft → own post மட்டும்
-        if ($post->isPublished()) {
-            return true;
-        }
-
+        // Published → anyone can view
+        if ($post->isPublished()) return true;
+        // Draft/scheduled → own post or admin/editor
         return $post->user_id === $user->id
-            || $user->hasPermissionTo(Permission::EditPosts->value);
+            || $user->hasPermissionTo(Permission::EditAnyPost->value);
     }
 
     public function create(User $user): bool
@@ -44,28 +38,34 @@ class PostPolicy
         return $user->hasPermissionTo(Permission::CreatePosts->value);
     }
 
+    /**
+     * Edit rule:
+     * - Own post + has 'edit posts' permission → YES
+     * - Other's post + has 'edit any post' permission → YES
+     * - Otherwise → NO
+     */
     public function update(User $user, Post $post): bool
     {
-        // Editor → any post edit செய்யலாம்
-        if ($user->hasPermissionTo(Permission::EditPosts->value)
-            && !$user->hasRole('author')) {
-            return true;
+        // Own post
+        if ($post->user_id === $user->id) {
+            return $user->hasPermissionTo(Permission::EditPosts->value);
         }
 
-        // Author → own post மட்டும்
-        return $post->user_id === $user->id
-            && $user->hasPermissionTo(Permission::EditPosts->value);
+        // Other user's post — needs elevated permission
+        return $user->hasPermissionTo(Permission::EditAnyPost->value);
     }
 
+    /**
+     * Delete rule:
+     * - Own post + has 'delete posts' → YES
+     * - Other's post + has 'delete any post' → YES
+     */
     public function delete(User $user, Post $post): bool
     {
-        if ($user->hasPermissionTo(Permission::DeletePosts->value)
-            && !$user->hasRole('author')) {
-            return true;
+        if ($post->user_id === $user->id) {
+            return $user->hasPermissionTo(Permission::DeletePosts->value);
         }
-
-        return $post->user_id === $user->id
-            && $user->hasPermissionTo(Permission::DeletePosts->value);
+        return $user->hasPermissionTo(Permission::DeleteAnyPost->value);
     }
 
     public function publish(User $user): bool
@@ -80,11 +80,11 @@ class PostPolicy
 
     public function restore(User $user, Post $post): bool
     {
-        return $user->hasPermissionTo(Permission::DeletePosts->value);
+        return $user->hasAnyRole(['owner', 'admin']);
     }
 
     public function forceDelete(User $user, Post $post): bool
     {
-        return $user->hasRole(['owner', 'admin']);
+        return $user->hasRole('owner');
     }
 }

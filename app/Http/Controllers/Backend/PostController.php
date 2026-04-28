@@ -1,68 +1,54 @@
 <?php
 
-namespace App\Http\Controllers\Backend; // ← Backend namespace
+namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PostRequest;
 use App\Models\Post;
-use App\Models\Tag;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
-use App\Repositories\Contracts\PostRepositoryInterface;
-use App\Services\Backend\PostService;
+use App\Repositories\Contracts\TagRepositoryInterface;
+use App\Services\Admin\PostService;
 use Illuminate\Http\Request;
 
 class PostController extends Controller
 {
     public function __construct(
         protected PostService                 $postService,
-        protected PostRepositoryInterface     $postRepository,
         protected CategoryRepositoryInterface $categoryRepository,
+        protected TagRepositoryInterface      $tagRepository,
     ) {}
 
     public function index(Request $request)
     {
-        // Permission check
-        abort_unless(
-            auth()->user()->hasPermissionTo('post.viewAny'),
-            403,
-            'You do not have permission to view posts.'
-        );
+        $user    = auth()->user();
+        $filters = $request->only(['search', 'status', 'category_id']);
 
-        $filters = $request->only([
-            'search', 'status', 'category_id', 'user_id',
+        // Authors see only their own posts
+        if (!$user->hasPermissionTo('edit any post')) {
+            $filters['user_id'] = $user->id;
+        }
+
+        return view('admin.posts.index', [
+            'posts'      => $this->postService->getPaginatedPosts($filters),
+            'categories' => $this->categoryRepository->parents(),
         ]);
-
-        $posts = $this->postService->getPaginatedPosts($filters);
-
-        return view('admin.posts.index', compact('posts'));
     }
 
     public function create()
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('post.create'),
-            403
-        );
+        //$this->authorize('create', Post::class);
 
-        $categories = $this->categoryRepository->active();
-        $tags       = Tag::orderBy('name')->get();
-
-        return view('admin.posts.create', compact('categories', 'tags'));
+        return view('admin.posts.create', [
+            'categories' => $this->categoryRepository->active(),
+            'tags'       => $this->tagRepository->all(),
+        ]);
     }
 
     public function store(PostRequest $request)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('post.create'),
-            403
-        );
+        //$this->authorize('create', Post::class);
 
-        // 'action' button value handle
-        $action = $request->input('action', 'draft');
-
-        if ($action === 'publish') {
-            $request->merge(['status' => 'published']);
-        } else {
+        if (!auth()->user()->hasPermissionTo('publish posts')) {
             $request->merge(['status' => 'draft']);
         }
 
@@ -70,46 +56,30 @@ class PostController extends Controller
 
         return redirect()
             ->route('admin.posts.index')
-            ->with('success', "Post \"{$post->title}\" "
-                . ($action === 'publish' ? 'published' : 'saved as draft')
-                . " successfully.");
+            ->with('success', "Post \"{$post->title}\" created successfully.");
     }
 
     public function edit(Post $post)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('post.edit'),
-            403
-        );
+        //$this->authorize('update', $post);
 
-        // Author → own posts மட்டும் edit செய்யலாம்
-        if (auth()->user()->isAuthor()) {
-            abort_unless(
-                $post->user_id === auth()->id(),
-                403,
-                'You can only edit your own posts.'
-            );
-        }
-
-        $categories = $this->categoryRepository->active();
-        $tags       = Tag::orderBy('name')->get();
         $post->load(['tags', 'category']);
 
-        return view('admin.posts.edit', compact('post', 'categories', 'tags'));
+        return view('admin.posts.edit', [
+            'post'       => $post,
+            'categories' => $this->categoryRepository->active(),
+            'tags'       => $this->tagRepository->all(),
+        ]);
     }
 
     public function update(PostRequest $request, Post $post)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('post.edit'),
-            403
-        );
+        $this->authorize('update', $post);
 
-        if (auth()->user()->isAuthor()) {
-            abort_unless(
-                $post->user_id === auth()->id(),
-                403
-            );
+        if (!auth()->user()->hasPermissionTo('publish posts')
+            && $request->input('status') === 'published') {
+            $request->merge(['status' => 'draft']);
+            session()->flash('warning', 'Saved as draft. You need publish permission.');
         }
 
         $updated = $this->postService->updateFromRequest($request, $post);
@@ -121,15 +91,11 @@ class PostController extends Controller
 
     public function destroy(Post $post)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('post.delete'),
-            403
-        );
-
+        $this->authorize('delete', $post);
         $this->postService->delete($post);
 
         return redirect()
             ->route('admin.posts.index')
-            ->with('success', 'Post deleted successfully.');
+            ->with('success', 'Post deleted.');
     }
 }

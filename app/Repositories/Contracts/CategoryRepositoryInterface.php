@@ -8,24 +8,14 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 interface CategoryRepositoryInterface
 {
-    // All top-level categories (parent_id = null)
-    public function topLevel(): Collection;
-
-    // All categories flat list
     public function all(): Collection;
-
-    // With published post count — filter pills-க்கு
-    public function allWithPostCount(): Collection;
-
-    public function paginated(int $perPage = 15): LengthAwarePaginator;
-
+    public function active(): Collection;
+    public function parents(): Collection;
+    public function paginate(int $perPage = 20): LengthAwarePaginator;
     public function findById(int $id): ?Category;
     public function findBySlug(string $slug): ?Category;
-
-    // Children of a parent
-    public function childrenOf(int $parentId): Collection;
-
     public function create(array $data): Category;
     public function update(Category $category, array $data): Category;
     public function delete(Category $category): bool;
+    public function withPostCounts(): Collection;
 }

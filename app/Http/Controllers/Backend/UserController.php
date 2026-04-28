@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Http\Controllers\Backend; // ← Backend namespace
+namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UserRequest;
 use App\Models\User;
-use App\Services\Backend\UserService;
-use Spatie\LaravelPermission\Models\Role;
+use App\Services\Admin\UserService;
+use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
@@ -14,41 +14,26 @@ class UserController extends Controller
         protected UserService $userService
     ) {}
 
-    public function index()
+    public function index(Request $request)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('user.viewAny'),
-            403
-        );
-
-        $users = $this->userService->getPaginated();
-        return view('admin.users.index', compact('users'));
+        return view('admin.users.index', [
+            'users' => $this->userService->getPaginated(
+                $request->only(['search', 'role'])
+            ),
+        ]);
     }
 
     public function create()
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('user.create'),
-            403
-        );
-
-        // Spatie roles — dropdown-க்கு
-        $roles = Role::orderBy('name')->get();
-        return view('admin.users.create', compact('roles'));
+        return view('admin.users.create');
     }
 
     public function store(UserRequest $request)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('user.create'),
-            403
-        );
-
         $user = $this->userService->createFromRequest($request);
 
-        // Role assign — Spatie
         if ($request->filled('role')) {
-            $user->assignRole($request->role);
+            $user->syncRoles([$request->input('role')]);
         }
 
         return redirect()
@@ -58,38 +43,26 @@ class UserController extends Controller
 
     public function show(User $user)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('user.viewAny'),
-            403
-        );
-
         $user->loadCount(['posts', 'publishedPosts']);
         return view('admin.users.show', compact('user'));
     }
 
     public function edit(User $user)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('user.edit'),
-            403
-        );
-
-        $roles = Role::orderBy('name')->get();
-        return view('admin.users.edit', compact('user', 'roles'));
+        $this->authorize('update', $user);
+        return view('admin.users.edit', compact('user'));
     }
 
     public function update(UserRequest $request, User $user)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('user.edit'),
-            403
-        );
+        $this->authorize('update', $user);
 
         $this->userService->updateFromRequest($request, $user);
 
-        // Role sync — Spatie
-        if ($request->filled('role')) {
-            $user->syncRoles([$request->role]);
+        if ($request->filled('role')
+            && auth()->user()->hasPermissionTo('assign roles')
+            && !$user->hasRole('owner')) {
+            $user->syncRoles([$request->input('role')]);
         }
 
         return redirect()
@@ -99,14 +72,10 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
-        abort_unless(
-            auth()->user()->hasPermissionTo('user.delete'),
-            403
-        );
+        $this->authorize('delete', $user);
 
         if ($user->id === auth()->id()) {
-            return back()->with('error',
-                'You cannot delete your own account.');
+            return back()->with('error', 'Cannot delete your own account.');
         }
 
         $this->userService->delete($user);

@@ -148,4 +148,63 @@
     @endforeach
 </div>
 
+
+
+{{-- Role Capabilities reference card --}}
+<div class="bg-white border border-black/10 rounded-2xl overflow-hidden mt-5">
+    <div class="px-5 py-4 border-b border-black/8 bg-[#fafaf8]">
+        <h2 class="text-sm font-bold text-ink">Role Access Matrix</h2>
+        <p class="text-xs text-gray-400 mt-0.5">
+            What each role can do in the system
+        </p>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="data-table text-center">
+            <thead>
+                <tr>
+                    <th class="text-left">Capability</th>
+                    @foreach(['owner','admin','editor','author','moderator','reader'] as $r)
+                    <th class="capitalize">{{ $r }}</th>
+                    @endforeach
+                </tr>
+            </thead>
+            <tbody>
+                @foreach([
+                    ['Access Dashboard',       [1,1,1,1,1,0]],
+                    ['View All Posts',         [1,1,1,0,1,0]],
+                    ['Create Posts',           [1,1,1,1,0,0]],
+                    ['Edit Own Posts',         [1,1,1,1,0,0]],
+                    ['Edit Any Post',          [1,1,1,0,0,0]],
+                    ['Delete Own Posts',       [1,1,1,1,0,0]],
+                    ['Delete Any Post',        [1,1,0,0,0,0]],
+                    ['Publish Posts',          [1,1,1,0,0,0]],
+                    ['Manage Categories',      [1,1,1,0,0,0]],
+                    ['Manage Tags',            [1,1,1,0,0,0]],
+                    ['Manage Users',           [1,1,0,0,0,0]],
+                    ['Manage Roles',           [1,0,0,0,0,0]],
+                    ['Approve Comments',       [1,1,1,0,1,0]],
+                    ['View Reports',           [1,1,0,0,0,0]],
+                    ['View Analytics',         [1,1,0,0,0,0]],
+                    ['Edit Settings',          [1,1,0,0,0,0]],
+                ] as [$cap, $access])
+                <tr>
+                    <td class="text-left text-sm font-medium text-gray-700">
+                        {{ $cap }}
+                    </td>
+                    @foreach($access as $has)
+                    <td>
+                        @if($has)
+                        <span class="text-green-500 text-base">✓</span>
+                        @else
+                        <span class="text-gray-200 text-base">—</span>
+                        @endif
+                    </td>
+                    @endforeach
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
+
 @endsection

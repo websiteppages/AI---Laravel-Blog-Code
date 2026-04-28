@@ -9,31 +9,41 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class UserRepository implements UserRepositoryInterface
 {
-    public function __construct(protected User $model) {}
+    public function paginate(
+        array $filters = [],
+        int   $perPage = 15
+    ): LengthAwarePaginator {
+        $query = User::withCount(['posts', 'publishedPosts'])->latest();
 
-    public function all(int $perPage = 15): LengthAwarePaginator
-    {
-        return $this->model
-            ->withCount('posts')
-            ->latest()
-            ->paginate($perPage);
+        if (!empty($filters['search'])) {
+            $term = $filters['search'];
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                  ->orWhere('email', 'like', "%{$term}%");
+            });
+        }
+
+        if (!empty($filters['role'])) {
+            $query->whereHas('roles',
+                fn($q) => $q->where('name', $filters['role']));
+        }
+
+        return $query->paginate($perPage)->withQueryString();
     }
 
     public function findById(int $id): ?User
     {
-        return $this->model
-            ->withCount(['posts', 'publishedPosts'])
-            ->find($id);
+        return User::withCount(['posts', 'publishedPosts'])->find($id);
     }
 
     public function findByEmail(string $email): ?User
     {
-        return $this->model->where('email', $email)->first();
+        return User::where('email', $email)->first();
     }
 
     public function create(array $data): User
     {
-        return $this->model->create($data);
+        return User::create($data);
     }
 
     public function update(User $user, array $data): User
@@ -47,13 +57,13 @@ class UserRepository implements UserRepositoryInterface
         return (bool) $user->delete();
     }
 
-    public function activeAuthors(): Collection
+    public function getTopAuthors(int $limit = 8): Collection
     {
-        // Published posts உள்ள users மட்டும்
-        return $this->model
-            ->whereHas('publishedPosts')
-            ->withCount('publishedPosts')
-            ->orderByDesc('published_posts_count')
-            ->get(['id', 'name', 'email', 'avatar', 'bio']);
+        return User::withCount('publishedPosts')
+                   ->withSum('posts', 'views_count')
+                   ->withSum('posts', 'likes_count')
+                   ->orderByDesc('published_posts_count')
+                   ->limit($limit)
+                   ->get();
     }
 }

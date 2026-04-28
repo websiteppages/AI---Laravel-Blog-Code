@@ -466,54 +466,58 @@
             </div>
         </div>
 
-        {{-- Post stats --}}
+        {{-- ── Post Stats — controlled by settings ─────────────── --}}
         <div class="flex items-center gap-4 text-xs text-gray-400">
 
             {{-- Reading time --}}
+            @if($_settings['show_reading_time'] ?? true)
             <div class="flex items-center gap-1.5">
                 <svg width="13" height="13" fill="none" stroke="currentColor"
-                     stroke-width="2" viewBox="0 0 24 24">
+                    stroke-width="2" viewBox="0 0 24 24">
                     <circle cx="12" cy="12" r="10"/>
                     <polyline points="12 6 12 12 16 14"/>
                 </svg>
                 <span>{{ $post->reading_time }} min read</span>
             </div>
+            @endif
 
             {{-- Views --}}
+            @if($_settings['show_views_count'] ?? true)
             <div class="flex items-center gap-1.5">
                 <svg width="13" height="13" fill="none" stroke="currentColor"
-                     stroke-width="2" viewBox="0 0 24 24">
+                    stroke-width="2" viewBox="0 0 24 24">
                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
                     <circle cx="12" cy="12" r="3"/>
                 </svg>
                 <span>{{ format_number($post->views_count) }} views</span>
             </div>
+            @endif
 
-            {{-- Likes --}}
+            {{-- Likes count --}}
+            @if($_settings['show_likes_count'] ?? true)
             <div class="flex items-center gap-1.5">
                 <svg width="13" height="13" fill="none" stroke="currentColor"
-                     stroke-width="2" viewBox="0 0 24 24">
-                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67
-                             l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78
-                             l1.06 1.06L12 21.23l7.78-7.78
-                             1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                    stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06
+                            a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78
+                            1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
                 </svg>
                 <span id="likes-display">
                     {{ format_number($post->likes_count) }} likes
                 </span>
             </div>
+            @endif
 
-            {{-- Comments --}}
+            {{-- Comment count --}}
+            @if($_settings['show_comment_count'] ?? true)
             <div class="flex items-center gap-1.5">
                 <svg width="13" height="13" fill="none" stroke="currentColor"
-                     stroke-width="2" viewBox="0 0 24 24">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2
-                             h14a2 2 0 0 1 2 2z"/>
+                    stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                 </svg>
-                <span>
-                    {{ $post->approvedComments()->count() }} comments
-                </span>
+                <span>{{ $post->approvedComments()->count() }} comments</span>
             </div>
+            @endif
         </div>
     </div>
 </div>
@@ -667,6 +671,7 @@
                 @endauth
 
                 {{-- Share --}}
+                @if($_settings['show_social_share'] ?? true)
                 <div class="ml-auto flex items-center gap-2">
                     <span class="text-xs text-gray-400 font-medium">Share:</span>
 
@@ -695,10 +700,61 @@
                         </svg>
                     </a>
                 </div>
+                @endif
+
+
+
+
+                {{-- Report Post --}}
+                <div class="relative ml-auto">
+                    <button onclick="openReportModal({{ $post->id }})"
+                            class="inline-flex items-center gap-2 px-3 py-2 rounded-full
+                                    border border-black/10 text-xs text-gray-400
+                                    hover:border-red-300 hover:text-red-500 transition-all">
+                        <svg width="12" height="12" fill="none" stroke="currentColor"
+                            stroke-width="2" viewBox="0 0 24 24">
+                            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/>
+                            <line x1="4" y1="22" x2="4" y2="15"/>
+                        </svg>
+                        Report
+                    </button>
+                </div>
+
+                {{-- Report Modal --}}
+                <div id="report-modal"
+                    class="fixed inset-0 z-[999] bg-black/50 backdrop-blur-sm
+                            flex items-center justify-center p-4 hidden">
+                    <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl"
+                        onclick.stop>
+
+                        <div class="flex items-center justify-between p-5 border-b border-black/8">
+                            <h3 class="font-display text-lg font-bold text-ink">
+                                🚩 Report Post
+                            </h3>
+                            <button onclick="closeReportModal()"
+                                    class="w-8 h-8 rounded-lg flex items-center justify-center
+                                            text-gray-400 hover:bg-cream-mid transition-colors">
+                                <svg width="14" height="14" fill="none" stroke="currentColor"
+                                    stroke-width="2.5" viewBox="0 0 24 24">
+                                    <path d="M18 6L6 18M6 6l12 12"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div id="report-content" class="p-5">
+                            <div class="text-center py-8">
+                                <div class="animate-spin w-6 h-6 border-2 border-amber
+                                            border-t-transparent rounded-full mx-auto">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
             </div>
 
             {{-- ── Author Bio Card ───────────────────────────── --}}
-            @if($post->author)
+           @if(($_settings['show_author_bio'] ?? true) && $post->author)
             <div class="bg-cream-mid border border-black/10 rounded-2xl
                          p-6 mt-10 flex gap-5">
 
@@ -837,7 +893,8 @@
             </div>
 
             {{-- ── Related Posts ────────────────────────────── --}}
-            @if($related->isNotEmpty())
+            @if($_settings['show_related_posts'] ?? true)
+            {{-- @if($related->isNotEmpty()) --}}
             <div class="bg-white border border-black/10 rounded-2xl p-5">
                 <h3 class="text-xs font-bold text-gray-400 uppercase
                             tracking-widest mb-4">
@@ -1063,6 +1120,10 @@
         Top
     </button>
 </div>
+
+
+
+
 
 @endsection
 
@@ -1316,5 +1377,166 @@ function formatNumber(n) {
     if (n >= 1_000)     return (n / 1_000).toFixed(1) + 'k';
     return String(n);
 }
+
+
+// ── Report Modal ──────────────────────────────────────────────
+async function openReportModal(postId) {
+    document.getElementById('report-modal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+
+    try {
+        const res = await fetch(`/posts/${postId}/report`, {
+            headers: { 'Accept': 'application/json' },
+        });
+        const json = await res.json();
+
+        if (json.already_reported) {
+            document.getElementById('report-content').innerHTML = `
+                <div class="text-center py-8">
+                    <div class="text-4xl mb-3">✅</div>
+                    <p class="font-semibold text-ink">Already Reported</p>
+                    <p class="text-sm text-gray-400 mt-1">
+                        You have already reported this post. We'll review it shortly.
+                    </p>
+                    <button onclick="closeReportModal()"
+                            class="btn-outline text-sm py-2 px-6 mt-4 inline-flex">
+                        Close
+                    </button>
+                </div>`;
+            return;
+        }
+
+        // Build form
+        const reasons = json.reasons.map(r => `
+            <label class="flex items-center gap-3 p-3 rounded-xl border
+                           border-black/10 cursor-pointer hover:border-red-300
+                           transition-all has-[:checked]:border-red-400
+                           has-[:checked]:bg-red-50">
+                <input type="radio" name="reason" value="${r.value}"
+                       class="accent-red-500 flex-shrink-0" required>
+                <span class="text-sm font-medium text-ink">
+                    ${r.icon} ${r.label}
+                </span>
+            </label>
+        `).join('');
+
+        document.getElementById('report-content').innerHTML = `
+            <form id="report-form" onsubmit="submitReport(event, ${postId})">
+                <p class="text-sm text-gray-500 mb-4">
+                    Help us understand the issue with this post.
+                    We review all reports carefully.
+                </p>
+
+                <div class="space-y-2 mb-4">
+                    ${reasons}
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label">Additional details (optional)</label>
+                    <textarea name="description"
+                              rows="3"
+                              class="form-textarea resize-none text-sm"
+                              placeholder="Provide more context about the issue…"></textarea>
+                </div>
+
+                @guest
+                <div class="mb-4">
+                    <label class="form-label">Your email (optional)</label>
+                    <input type="email" name="reporter_email"
+                           class="form-input text-sm"
+                           placeholder="we'll notify you of the outcome">
+                </div>
+                @endguest
+
+                <div class="flex gap-3">
+                    <button type="submit"
+                            id="report-submit-btn"
+                            class="btn-primary flex-1 justify-center py-2.5
+                                   text-sm bg-red-600 hover:bg-red-700">
+                        🚩 Submit Report
+                    </button>
+                    <button type="button" onclick="closeReportModal()"
+                            class="btn-outline py-2.5 px-5 text-sm">
+                        Cancel
+                    </button>
+                </div>
+            </form>`;
+
+    } catch (e) {
+        document.getElementById('report-content').innerHTML = `
+            <div class="text-center py-8">
+                <p class="text-red-500 text-sm">Failed to load. Please try again.</p>
+                <button onclick="closeReportModal()"
+                        class="btn-outline text-sm py-2 px-6 mt-3 inline-flex">
+                    Close
+                </button>
+            </div>`;
+    }
+}
+
+async function submitReport(e, postId) {
+    e.preventDefault();
+    const form   = document.getElementById('report-form');
+    const btn    = document.getElementById('report-submit-btn');
+    const data   = new FormData(form);
+
+    btn.disabled    = true;
+    btn.textContent = 'Submitting…';
+
+    try {
+        const res = await fetch(`/posts/${postId}/report`, {
+            method : 'POST',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                'Accept'      : 'application/json',
+            },
+            body: data,
+        });
+
+        const json = await res.json();
+
+        if (!res.ok) {
+            btn.disabled    = false;
+            btn.textContent = '🚩 Submit Report';
+            showToast(json.error || 'Failed to submit report.');
+            return;
+        }
+
+        document.getElementById('report-content').innerHTML = `
+            <div class="text-center py-8">
+                <div class="text-5xl mb-4">✅</div>
+                <h3 class="font-display text-xl font-bold text-ink mb-2">
+                    Report Submitted
+                </h3>
+                <p class="text-sm text-gray-400 max-w-xs mx-auto">
+                    ${json.message}
+                </p>
+                <button onclick="closeReportModal()"
+                        class="btn-primary text-sm py-2 px-8 mt-5 inline-flex">
+                    Done
+                </button>
+            </div>`;
+
+    } catch (err) {
+        btn.disabled    = false;
+        btn.textContent = '🚩 Submit Report';
+        showToast('Network error. Please try again.');
+    }
+}
+
+function closeReportModal() {
+    document.getElementById('report-modal').classList.add('hidden');
+    document.body.style.overflow = '';
+}
+
+// Close on backdrop click
+document.getElementById('report-modal')?.addEventListener('click', function(e) {
+    if (e.target === this) closeReportModal();
+});
+
+// Close on Escape
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeReportModal();
+});
 </script>
 @endpush

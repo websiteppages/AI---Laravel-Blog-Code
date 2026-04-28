@@ -2,121 +2,101 @@
 
 namespace App\Http\Controllers\Backend;
 
-use App\Enums\Permission as Perm;
 use App\Http\Controllers\Controller;
+use App\Services\Admin\RoleService;
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class RoleController extends Controller
 {
-    // Role list page
+    public function __construct(
+        protected RoleService $roleService
+    ) {}
+
     public function index()
     {
-        $roles = Role::withCount('users')
-                     ->with('permissions')
-                     ->orderBy('name')
-                     ->get();
-
-        return view('admin.roles.index', compact('roles'));
+        return view('admin.roles.index', [
+            'roles' => $this->roleService->getAll(),
+        ]);
     }
 
-    // Create form
     public function create()
     {
-        // Permissions grouped by category
-        $groupedPermissions = Perm::grouped();
-        $allPermissions     = Permission::orderBy('name')->get();
-
-        return view('admin.roles.create', compact(
-            'groupedPermissions',
-            'allPermissions'
-        ));
+        return view('admin.roles.create', [
+            'groupedPermissions' => $this->roleService->getPermissionsGrouped(),
+        ]);
     }
 
-    // Store new role
     public function store(Request $request)
     {
         $request->validate([
-            'name'        => [
-                'required', 'string', 'max:60',
+            'name' => [
+                'required',
+                'string',
+                'max:60',
                 'unique:roles,name',
-                'regex:/^[a-z_]+$/', // lowercase + underscore only
+                'regex:/^[a-z_]+$/',
             ],
-            'permissions' => ['required', 'array'],
-            'permissions.*' => ['exists:permissions,name'],
+            'permissions'   => ['required', 'array'],
+            'permissions.*' => ['string', 'exists:permissions,name'],
         ]);
 
-        $role = Role::create(['name' => $request->name]);
-        $role->syncPermissions($request->permissions);
+        $role = $this->roleService->create([
+            'name'        => $request->input('name'),
+            'permissions' => $request->input('permissions', []),
+        ]);
 
         return redirect()
             ->route('admin.roles.index')
-            ->with('success', "Role \"{$role->name}\" created with "
-                . count($request->permissions) . " permissions.");
+            ->with('success',
+                "Role \"{$role->name}\" created with "
+                . count($request->permissions) . " permissions."
+            );
     }
 
-    // Edit form
     public function edit(Role $role)
     {
-        // Owner role-ஐ edit செய்ய விடக்கூடாது
         abort_if(
-            $role->name === 'owner',
+            $this->roleService->isImmutable($role),
             403,
-            'Owner role cannot be modified.'
+            "Role \"{$role->name}\" cannot be modified."
         );
 
-        $groupedPermissions    = Perm::grouped();
-        $rolePermissionNames   = $role->permissions->pluck('name')->toArray();
-
-        return view('admin.roles.edit', compact(
-            'role',
-            'groupedPermissions',
-            'rolePermissionNames'
-        ));
+        return view('admin.roles.edit', [
+            'role'               => $role,
+            'groupedPermissions' => $this->roleService->getPermissionsGrouped(),
+            'rolePermissionNames'=> $this->roleService->getRolePermissions($role),
+        ]);
     }
 
-    // Update role permissions
     public function update(Request $request, Role $role)
     {
-        abort_if($role->name === 'owner', 403, 'Owner role cannot be modified.');
-
         $request->validate([
             'permissions'   => ['required', 'array'],
-            'permissions.*' => ['exists:permissions,name'],
+            'permissions.*' => ['string', 'exists:permissions,name'],
         ]);
 
-        $role->syncPermissions($request->permissions);
-
-        // Cache clear — permission changes immediate effect-க்கு
-        app(\Spatie\Permission\PermissionRegistrar::class)
-            ->forgetCachedPermissions();
+        try {
+            $this->roleService->update(
+                $role,
+                $request->input('permissions', [])
+            );
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return redirect()
             ->route('admin.roles.index')
-            ->with('success', "Role \"{$role->name}\" updated.");
+            ->with('success', "Role \"{$role->name}\" permissions updated.");
     }
 
-    // Delete role
     public function destroy(Role $role)
     {
-        // Protected roles — delete செய்யக்கூடாது
-        $protected = ['owner', 'admin', 'reader'];
-
-        abort_if(
-            in_array($role->name, $protected),
-            403,
-            "The \"{$role->name}\" role cannot be deleted."
-        );
-
-        // Users உள்ள role delete செய்யக்கூடாது
-        if ($role->users()->count() > 0) {
-            return back()->with('error',
-                "Cannot delete \"{$role->name}\" — "
-                . $role->users()->count() . " users have this role.");
+        try {
+            $this->roleService->delete($role);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        $role->delete();
 
         return redirect()
             ->route('admin.roles.index')

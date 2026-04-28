@@ -2,47 +2,49 @@
 
 namespace App\Services\Frontend;
 
-use App\Models\Bookmark;
 use App\Models\Post;
 use App\Models\User;
+use App\Repositories\Contracts\BookmarkRepositoryInterface;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class BookmarkService
 {
+    public function __construct(
+        protected BookmarkRepositoryInterface $bookmarkRepository
+    ) {}
+
     public function toggle(Post $post, User $user): array
     {
-        $existing = Bookmark::where('user_id', $user->id)
-                            ->where('post_id', $post->id)
-                            ->first();
+        $existing = $this->bookmarkRepository->findByUserAndPost(
+            $user->id, $post->id
+        );
 
         if ($existing) {
-            // Remove bookmark
-            $existing->delete();
+            $this->bookmarkRepository->delete($existing);
             return [
                 'bookmarked' => false,
                 'message'    => 'Removed from reading list.',
             ];
         }
 
-        // Add bookmark
-        Bookmark::create([
-            'user_id' => $user->id,
-            'post_id' => $post->id,
-        ]);
-
+        $this->bookmarkRepository->create($user->id, $post->id);
         return [
             'bookmarked' => true,
             'message'    => 'Saved to reading list.',
         ];
     }
 
-    public function getUserBookmarks(User $user, int $perPage = 12)
+    public function getUserBookmarks(User $user, int $perPage = 12): LengthAwarePaginator
     {
-        return Post::whereHas('bookmarks', fn($q) =>
-            $q->where('user_id', $user->id)
-        )
-        ->with(['author:id,name,avatar', 'category:id,name,color'])
-        ->published()
-        ->latest('bookmarks.created_at')
-        ->paginate($perPage);
+        return $this->bookmarkRepository->getUserBookmarkedPosts(
+            $user->id,
+            $perPage
+        );
+    }
+
+    public function isBookmarkedBy(Post $post, ?int $userId): bool
+    {
+        if (!$userId) return false;
+        return $this->bookmarkRepository->existsForUser($userId, $post->id);
     }
 }

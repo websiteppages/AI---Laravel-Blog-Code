@@ -9,75 +9,70 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class CategoryRepository implements CategoryRepositoryInterface
 {
-    public function __construct(protected Category $model) {}
-
-    public function topLevel(): Collection
-    {
-        return $this->model
-            ->whereNull('parent_id')
-            ->with('children')              // eager load sub-categories
-            ->orderBy('name')
-            ->get();
-    }
-
     public function all(): Collection
     {
-        return $this->model->orderBy('name')->get();
+        return Category::with('parent')
+                       ->orderBy('name')
+                       ->get();
     }
 
-    public function allWithPostCount(): Collection
+    public function active(): Collection
     {
-        return $this->model
-            ->withCount('publishedPosts')
-            ->orderBy('name')
-            ->get();
+        return Category::orderBy('name')->get();
     }
 
-    public function paginated(int $perPage = 15): LengthAwarePaginator
+    public function parents(): Collection
     {
-        return $this->model
+        return Category::whereNull('parent_id')
+                       ->orderBy('name')
+                       ->get();
+    }
+
+    public function paginate(int $perPage = 20): LengthAwarePaginator
+    {
+        return Category::with('parent')
             ->withCount('posts')
-            ->with('parent:id,name')        // show parent name in admin table
-            ->latest()
+            ->orderByRaw('parent_id IS NULL DESC, name ASC')
             ->paginate($perPage);
     }
 
     public function findById(int $id): ?Category
     {
-        return $this->model->with(['parent', 'children'])->find($id);
+        return Category::with(['parent', 'children'])->find($id);
     }
 
     public function findBySlug(string $slug): ?Category
     {
-        return $this->model
-            ->with(['parent', 'children'])
-            ->where('slug', $slug)
-            ->firstOrFail();
-    }
-
-    public function childrenOf(int $parentId): Collection
-    {
-        return $this->model
-            ->where('parent_id', $parentId)
-            ->withCount('publishedPosts')
-            ->orderBy('name')
-            ->get();
+        return Category::where('slug', $slug)->first();
     }
 
     public function create(array $data): Category
     {
-        return $this->model->create($data);
+        return Category::create($data);
     }
 
     public function update(Category $category, array $data): Category
     {
         $category->update($data);
-        return $category->fresh(['parent', 'children']);
+        return $category->fresh();
     }
 
     public function delete(Category $category): bool
     {
-        // Children reassign → parent_id = null (nullOnDelete schema-ல் set)
         return (bool) $category->delete();
+    }
+
+    public function withPostCounts(): Collection
+    {
+        return Category::withCount([
+            'posts',
+            'posts as published_count' => fn($q) =>
+                $q->where('status', 'published'),
+        ])
+        ->withSum('posts', 'views_count')
+        ->withSum('posts', 'likes_count')
+        ->whereNull('parent_id')
+        ->orderByDesc('published_count')
+        ->get();
     }
 }

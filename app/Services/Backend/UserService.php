@@ -2,48 +2,72 @@
 
 namespace App\Services\Backend;
 
-use App\Actions\User\CreateUser;
-use App\DTOs\UserData;
-use App\Http\Requests\UserRequest;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use App\Traits\UploadTrait;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Hash;
 
 class UserService
 {
     use UploadTrait;
 
     public function __construct(
-        protected UserRepositoryInterface $userRepository,
-        protected CreateUser              $createUser,
+        protected UserRepositoryInterface $userRepository
     ) {}
 
-    public function getPaginated(int $perPage = 15): LengthAwarePaginator
+    public function getPaginated(array $filters = []): LengthAwarePaginator
     {
-        return $this->userRepository->all($perPage);
+        return $this->userRepository->paginate($filters, 15);
     }
 
-    public function createFromRequest(UserRequest $request): User
+    public function findById(int $id): ?User
     {
-        $avatarPath = null;
-        if ($request->hasFile('avatar')) {
-            $avatarPath = $this->uploadFile($request->file('avatar'), 'avatars');
-        }
-
-        $data = UserData::fromRequest($request, $avatarPath);
-        return $this->createUser->execute($data);
+        return $this->userRepository->findById($id);
     }
 
-    public function updateFromRequest(UserRequest $request, User $user): User
+    public function createFromRequest(Request $request): User
     {
-        $avatarPath = $user->avatar;
+        $data = [
+            'name'              => $request->input('name'),
+            'email'             => $request->input('email'),
+            'password'          => Hash::make($request->input('password')),
+            'bio'               => $request->input('bio'),
+            'email_verified_at' => now(),
+        ];
+
         if ($request->hasFile('avatar')) {
-            $avatarPath = $this->replaceFile($request->file('avatar'), $user->avatar, 'avatars');
+            $data['avatar'] = $this->uploadFile(
+                $request->file('avatar'),
+                'avatars'
+            );
         }
 
-        $data = UserData::fromRequest($request, $avatarPath);
-        return $this->userRepository->update($user, $data->toArray());
+        return $this->userRepository->create($data);
+    }
+
+    public function updateFromRequest(Request $request, User $user): User
+    {
+        $data = [
+            'name'  => $request->input('name'),
+            'email' => $request->input('email'),
+            'bio'   => $request->input('bio'),
+        ];
+
+        if ($request->hasFile('avatar')) {
+            $data['avatar'] = $this->replaceFile(
+                $request->file('avatar'),
+                $user->avatar,
+                'avatars'
+            );
+        }
+
+        if ($request->filled('password')) {
+            $data['password'] = Hash::make($request->input('password'));
+        }
+
+        return $this->userRepository->update($user, $data);
     }
 
     public function delete(User $user): bool

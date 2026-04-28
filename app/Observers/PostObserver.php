@@ -1,65 +1,52 @@
 <?php
 
-// app/Observers/PostObserver.php
-
 namespace App\Observers;
 
-use App\Enums\PostStatus;
 use App\Models\Post;
-use App\Notifications\PostPublished;
 use Illuminate\Support\Facades\Cache;
 
 class PostObserver
 {
-    public function creating(Post $post): void
+    private function bustCaches(Post $post): void
     {
-        if (empty($post->reading_time) && !empty($post->content)) {
-            $post->reading_time = $post->calculateReadingTime();
-        }
+        // Bust all post-related caches
+        Cache::forget("posts:related:{$post->id}");
+        Cache::forget('posts:featured:3');
+        Cache::forget('posts:top_views:10');
+        Cache::forget('posts:top_likes:10');
+        Cache::forget('dashboard:stats');
+        Cache::forget('dashboard:quick_stats');
+        Cache::forget('dashboard:category_stats');
+        Cache::forget('analytics:status_breakdown');
+        Cache::forget('analytics:category_stats');
 
-        if ($post->status === PostStatus::Published && is_null($post->published_at)) {
-            $post->published_at = now();
-        }
-    }
-
-    public function updated(Post $post): void
-    {
-        $this->clearCaches();
-
-        // ── Draft → Published transition ─────────────────────
-        // Status draft-இல் இருந்து published-க்கு மாறும்போது
-        // author-க்கு notification அனுப்பவும்
-        if (
-            $post->wasChanged('status') &&
-            $post->status === PostStatus::Published &&
-            $post->getOriginal('status') !== PostStatus::Published->value
-        ) {
-            // Author-க்கு notification
-            // ShouldQueue → background queue-ல் process ஆகும்
-            $post->author->notify(new PostPublished($post));
+        // Forget all analytics period caches
+        foreach ([7, 30, 90] as $days) {
+            Cache::forget("analytics:overview:{$days}");
+            Cache::forget("analytics:daily_views:{$days}");
+            Cache::forget("dashboard:chart_data:{$days}");
+            Cache::forget("analytics:top_posts_views:10");
+            Cache::forget("analytics:top_posts_likes:10");
         }
     }
 
     public function created(Post $post): void
     {
-        $this->clearCaches();
-
-        // Create ஆகும்போதே published status என்றால்
-        if ($post->status === PostStatus::Published) {
-            $post->author->notify(new PostPublished($post));
+        // Auto-calculate reading time
+        if (empty($post->reading_time) && !empty($post->content)) {
+            $words = str_word_count(strip_tags($post->content));
+            $post->updateQuietly(['reading_time' => max(1, (int) ceil($words / 200))]);
         }
+        $this->bustCaches($post);
+    }
+
+    public function updated(Post $post): void
+    {
+        $this->bustCaches($post);
     }
 
     public function deleted(Post $post): void
     {
-        $this->clearCaches();
-    }
-
-    protected function clearCaches(): void
-    {
-        Cache::forget('home.featured');
-        Cache::forget('home.popular');
-        Cache::forget('home.categories');
-        Cache::forget('admin.dashboard.stats');
+        $this->bustCaches($post);
     }
 }

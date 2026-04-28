@@ -4,42 +4,83 @@ namespace App\Services\Backend;
 
 use App\Models\Category;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class CategoryService
 {
     public function __construct(
-        protected CategoryRepositoryInterface $categoryRepository,
+        protected CategoryRepositoryInterface $categoryRepository
     ) {}
 
-    public function getPaginated(int $perPage = 15): LengthAwarePaginator
+    public function getPaginated(): LengthAwarePaginator
     {
-        return $this->categoryRepository->paginated($perPage);
+        return $this->categoryRepository->paginate(20);
+    }
+
+    public function getAll(): Collection
+    {
+        return $this->categoryRepository->all();
+    }
+
+    public function getParents(): Collection
+    {
+        return $this->categoryRepository->parents();
+    }
+
+    public function getActive(): Collection
+    {
+        return $this->categoryRepository->active();
     }
 
     public function create(array $data): Category
     {
-        $category = $this->categoryRepository->create($data);
-        Cache::forget('home.categories');
-        return $category;
+        $data['slug'] = $this->resolveSlug(
+            $data['slug'] ?? null,
+            $data['name']
+        );
+        return $this->categoryRepository->create($data);
     }
 
     public function update(Category $category, array $data): Category
     {
-        $updated = $this->categoryRepository->update($category, $data);
-        Cache::forget('home.categories');
-        return $updated;
+        $data['slug'] = $this->resolveSlug(
+            $data['slug'] ?? null,
+            $data['name'],
+            $category->id
+        );
+        return $this->categoryRepository->update($category, $data);
     }
 
     public function delete(Category $category): bool
     {
         if ($category->posts()->exists()) {
-            throw new \RuntimeException('Cannot delete a category that has posts.');
+            throw new \RuntimeException(
+                "Cannot delete \"{$category->name}\" — it has posts assigned."
+            );
+        }
+        return $this->categoryRepository->delete($category);
+    }
+
+    private function resolveSlug(
+        ?string $slug,
+        string  $name,
+        ?int    $excludeId = null
+    ): string {
+        $base   = Str::slug($slug ?: $name);
+        $unique = $base;
+        $count  = 1;
+
+        while (
+            Category::where('slug', $unique)
+                ->when($excludeId, fn($q) => $q->where('id', '!=', $excludeId))
+                ->exists()
+        ) {
+            $unique = "{$base}-{$count}";
+            $count++;
         }
 
-        $result = $this->categoryRepository->delete($category);
-        Cache::forget('home.categories');
-        return $result;
+        return $unique;
     }
 }
